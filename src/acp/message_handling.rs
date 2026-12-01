@@ -6,7 +6,10 @@ use tokio::sync::{
     oneshot::{self, Receiver},
 };
 
-use crate::agent::AgentEvent::{ToolRequested, ToolUpdate};
+use crate::agent::{
+    AgentEvent::{ToolRequested, ToolUpdate},
+    ReplyContent::TextContent,
+};
 use crate::agent::{ReplyContent, ToolCallStatus};
 use crate::tools::{ToolKind, get_tools};
 use crate::{
@@ -103,6 +106,14 @@ pub fn build_agent_message_chunk(session_id: &str, update: &str) -> Value {
     })
 }
 
+pub fn domain_event_kind_to_acp(kind: &ToolKind) -> &'static str {
+    match kind {
+        ToolKind::Read => "read",
+        ToolKind::Edit => "edit",
+        ToolKind::Execute => "execute",
+    }
+}
+
 pub fn build_tool_requested_notification(
     session_id: &str,
     call_id: &str,
@@ -120,11 +131,25 @@ pub fn build_tool_requested_notification(
           "toolCallId": call_id,
           "title": title,
           "name": name,
-          "kind": kind,
+          "kind": domain_event_kind_to_acp(&kind),
           "status": "pending"
         }
       }
     })
+}
+
+fn serialize_content_to_acp(content: &ReplyContent) -> Value {
+    match &content {
+        TextContent { text } => {
+            serde_json::json!({
+                "type": "content",
+                "content": {
+                    "type": "text",
+                    "text": text
+                }
+            })
+        }
+    }
 }
 
 pub fn build_tool_update(
@@ -142,7 +167,7 @@ pub fn build_tool_update(
           "sessionUpdate": "tool_call_update",
           "toolCallId": call_id,
           "status": status,
-          "content": content
+          "content": &content.iter().map(serialize_content_to_acp).collect::<Vec<Value>>()
         }
       }
     })
@@ -440,19 +465,20 @@ mod test {
             errors::RequestError,
             json_rpc::INTERNAL_ERROR_CODE,
             message_handling::{
-                dispatch_request, handle_prompt, issue_prompt, join_text_blocks,
-                parse_prompt_params,
+                build_tool_requested_notification, build_tool_update, dispatch_request,
+                handle_prompt, issue_prompt, join_text_blocks, parse_prompt_params,
             },
             schema::PromptContentBlock,
             session_registry::{SessionEntry, SessionId},
         },
-        agent::Model,
+        agent::{Model, ReplyContent, ToolCallStatus},
         scripted_model::{
             ScriptedModel,
             TurnResponse::{Done, Error},
         },
         session::Session,
         test_messages::{assistant_reply, make_prompt_request},
+        tools::ToolKind,
     };
 
     struct InertModel;
@@ -1040,5 +1066,74 @@ mod test {
         let error =
             parse_prompt_params(Some(params)).expect_err("empty prompt arrays should not parse");
         assert!(matches!(error, RequestError::InvalidParams))
+    }
+
+    #[test]
+    fn build_tool_requested_notification_serializes_to_acp() {
+        let tool_call_id = "tool_call_id".to_string();
+        let title = "Read src/main.rs".to_string();
+        let name = "Read".to_string();
+        let kind = ToolKind::Read;
+
+        let session_id = "00000000-0000-0000-0000-000000000001".to_string();
+
+        let notification =
+            build_tool_requested_notification(&session_id, &tool_call_id, &title, &name, kind);
+
+        assert_eq!(notification["params"]["sessionId"], session_id);
+        assert_eq!(notification["params"]["update"]["toolCallId"], tool_call_id);
+        assert_eq!(notification["params"]["update"]["title"], title);
+        assert_eq!(notification["params"]["update"]["name"], name);
+        assert_eq!(notification["params"]["update"]["kind"], "read");
+        assert_eq!(notification["params"]["update"]["status"], "pending");
+    }
+
+    #[test]
+    fn build_tool_update_serializes_to_acp() {
+        let session_id = "00000000-0000-0000-0000-000000000001".to_string();
+        let tool_call_id = "tool_call_id".to_string();
+        let status = ToolCallStatus::InProgress;
+        let content = [
+            ReplyContent::TextContent {
+                text: "Read src/main.rs".to_string(),
+            },
+            ReplyContent::TextContent {
+                text: "Run bash".to_string(),
+            },
+        ];
+
+        let notification = build_tool_update(&session_id, &tool_call_id, &status, &content);
+
+        assert_eq!(notification["params"]["sessionId"], session_id);
+        assert_eq!(
+            notification["params"]["update"]["sessionUpdate"],
+            "tool_call_update"
+        );
+        assert_eq!(notification["params"]["update"]["toolCallId"], tool_call_id);
+        assert_eq!(notification["params"]["update"]["status"], "in_progress");
+        assert_eq!(
+            notification["params"]["update"]["content"][0]["type"],
+            "content"
+        );
+        assert_eq!(
+            notification["params"]["update"]["content"][0]["content"]["type"],
+            "text"
+        );
+        assert_eq!(
+            notification["params"]["update"]["content"][0]["content"]["text"],
+            "Read src/main.rs"
+        );
+        assert_eq!(
+            notification["params"]["update"]["content"][1]["type"],
+            "content"
+        );
+        assert_eq!(
+            notification["params"]["update"]["content"][1]["content"]["type"],
+            "text"
+        );
+        assert_eq!(
+            notification["params"]["update"]["content"][1]["content"]["text"],
+            "Run bash"
+        );
     }
 }

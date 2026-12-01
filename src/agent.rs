@@ -51,9 +51,10 @@ pub enum ReplyContent {
     TextContent { text: String },
 }
 
-#[allow(dead_code)]
 #[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ToolCallStatus {
+    #[allow(unused)]
     Pending,
     InProgress,
     Completed,
@@ -177,7 +178,7 @@ where
         "content": &expanded_prompt.to_string(),
     }));
 
-    const MAX_LOOPS: u8 = 10;
+    const MAX_LOOPS: u8 = 20;
 
     for _ in 0..MAX_LOOPS {
         let request = json!({

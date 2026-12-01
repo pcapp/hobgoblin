@@ -214,8 +214,8 @@ mod tests {
         time::{sleep, timeout},
     };
 
-    use crate::agent::ToolCallStatus;
     use crate::tools::ToolKind;
+    use crate::{acp::message_handling::domain_event_kind_to_acp, agent::ToolCallStatus};
     use crate::{
         acp::{
             MAX_FRAME_BYTES, Request,
@@ -671,7 +671,7 @@ mod tests {
         assert_eq!(response["params"]["update"]["name"], name);
         assert_eq!(
             response["params"]["update"]["kind"],
-            serde_json::to_value(kind).expect("to serialize")
+            domain_event_kind_to_acp(kind)
         );
     }
 
