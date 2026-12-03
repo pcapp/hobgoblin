@@ -629,16 +629,26 @@ mod tests {
         client.cancel(&session_id).await;
 
         let tool_started = client.read_frame().await;
+        let tool_call_id: String =
+            serde_json::from_value(tool_started["params"]["update"]["toolCallId"].clone())
+                .expect("a valid tool call ID");
+
         check_tool_request(
             &tool_started,
             &session_id,
-            format!("Run: echo $$ > {pid_filename}; exec sleep 5").as_str(),
+            &tool_call_id,
+            &format!("Run: echo $$ > {pid_filename}; exec sleep 5"),
             "Bash",
             &ToolKind::Execute,
         );
 
         let tool_updated = client.read_frame().await;
-        check_tool_call_update(&tool_updated, &session_id, &ToolCallStatus::InProgress);
+        check_tool_call_update(
+            &tool_updated,
+            &session_id,
+            &tool_call_id,
+            &ToolCallStatus::InProgress,
+        );
 
         let response = client.read_frame().await;
 
@@ -697,19 +707,36 @@ mod tests {
         check_agent_message_chunk(assistant_tool_response, &session_id, tool_use_response);
 
         let tool_started = client.read_frame().await;
+        let actual_tool_call_id: String =
+            serde_json::from_value(tool_started["params"]["update"]["toolCallId"].clone())
+                .expect("a valid tool call ID");
+
+        assert_eq!(actual_tool_call_id, tool_call_id);
+
         check_tool_request(
             &tool_started,
             &session_id,
+            &actual_tool_call_id,
             "Read src/main.rs",
             "Read",
             &ToolKind::Read,
         );
 
         let tool_updated = client.read_frame().await;
-        check_tool_call_update(&tool_updated, &session_id, &ToolCallStatus::InProgress);
+        check_tool_call_update(
+            &tool_updated,
+            &session_id,
+            &actual_tool_call_id,
+            &ToolCallStatus::InProgress,
+        );
 
         let tool_updated = client.read_frame().await;
-        check_tool_call_update(&tool_updated, &session_id, &ToolCallStatus::Completed);
+        check_tool_call_update(
+            &tool_updated,
+            &session_id,
+            &actual_tool_call_id,
+            &ToolCallStatus::Completed,
+        );
 
         let response = client.read_frame().await;
         check_agent_message_chunk(response, &session_id, turn_finish_response);
@@ -731,6 +758,7 @@ mod tests {
     fn check_tool_request(
         response: &Value,
         session_id: &str,
+        tool_call_id: &str,
         title: &str,
         name: &str,
         kind: &ToolKind,
@@ -739,6 +767,7 @@ mod tests {
         assert_eq!(response["method"], "session/update");
         assert_eq!(response["params"]["sessionId"], session_id);
         assert_eq!(response["params"]["update"]["sessionUpdate"], "tool_call");
+        assert_eq!(response["params"]["update"]["toolCallId"], tool_call_id);
         assert_eq!(response["params"]["update"]["title"], title);
         assert_eq!(response["params"]["update"]["name"], name);
         assert_eq!(
@@ -750,12 +779,14 @@ mod tests {
     fn check_tool_call_update(
         response: &Value,
         session_id: &str,
+        tool_call_id: &str,
         status: &ToolCallStatus,
         // content: &[ReplyContent],
     ) {
         assert_eq!(response["jsonrpc"], "2.0");
         assert_eq!(response["method"], "session/update");
         assert_eq!(response["params"]["sessionId"], session_id);
+        assert_eq!(response["params"]["update"]["toolCallId"], tool_call_id);
         assert_eq!(
             response["params"]["update"]["sessionUpdate"],
             "tool_call_update"
