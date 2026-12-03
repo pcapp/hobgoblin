@@ -632,7 +632,7 @@ mod tests {
         check_tool_request(
             &tool_started,
             &session_id,
-            "Run a bash command",
+            format!("Run: echo $$ > {pid_filename}; exec sleep 5").as_str(),
             "Bash",
             &ToolKind::Execute,
         );
@@ -647,6 +647,78 @@ mod tests {
         assert!(response["error"].is_null());
 
         wait_for_process_to_die(pid).await;
+
+        client.shutdown().await;
+
+        agent_task
+            .await
+            .expect("agent task should join")
+            .expect("ACP transport should shutdown cleanly");
+    }
+
+    #[tokio::test]
+    async fn prompt_using_tools_receives_lifecycle_notifications() {
+        let args = String::from(r#"{"file_path": "src/main.rs"}"#);
+        let tool_call_id = "read_call_id".to_string();
+        let name = "Read".to_string();
+        let read_call = make_tool_call(&tool_call_id, &name, &args);
+        let tool_use_response = "Reading src/main.rs";
+        let turn_finish_response = "This file contains...";
+
+        let responses = [
+            Done {
+                response: assistant_reply_with_tool_calls(tool_use_response, vec![read_call]),
+            },
+            Done {
+                response: assistant_reply(turn_finish_response),
+            },
+        ];
+        let model = Arc::new(ScriptedModel::new(VecDeque::from(responses)));
+
+        let mut client = TestClient::new();
+
+        let agent_end = client.agent_end.take().unwrap();
+        let (agent_read, agent_write) = tokio::io::split(agent_end);
+
+        let agent_input = tokio::io::BufReader::new(agent_read);
+        let agent_output = BufWriter::new(agent_write);
+
+        let model_clone = model.clone();
+        let agent_task = tokio::spawn(async move {
+            run_acp_with_model(agent_input, agent_output, model_clone).await
+        });
+
+        client.initialize().await;
+        let session_id = client.create_new_session().await;
+
+        let prompt_request_id = client.prompt(&session_id, "What does this file do?").await;
+
+        let assistant_tool_response = client.read_frame().await;
+        check_agent_message_chunk(assistant_tool_response, &session_id, tool_use_response);
+
+        let tool_started = client.read_frame().await;
+        check_tool_request(
+            &tool_started,
+            &session_id,
+            "Read src/main.rs",
+            "Read",
+            &ToolKind::Read,
+        );
+
+        let tool_updated = client.read_frame().await;
+        check_tool_call_update(&tool_updated, &session_id, &ToolCallStatus::InProgress);
+
+        let tool_updated = client.read_frame().await;
+        check_tool_call_update(&tool_updated, &session_id, &ToolCallStatus::Completed);
+
+        let response = client.read_frame().await;
+        check_agent_message_chunk(response, &session_id, turn_finish_response);
+
+        let response = read_frame(&mut client.client_reader).await;
+
+        assert_eq!(response["id"], prompt_request_id);
+        assert_eq!(response["result"]["stopReason"], "end_turn");
+        assert!(response["error"].is_null());
 
         client.shutdown().await;
 

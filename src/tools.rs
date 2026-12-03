@@ -2,7 +2,6 @@ use std::{
     collections::{BTreeMap, HashMap},
     io,
     pin::Pin,
-    sync::LazyLock,
 };
 
 mod bash_tool;
@@ -19,7 +18,7 @@ use crate::{
     },
     wire::ToolCall,
 };
-use regex::Regex;
+
 use schemars::schema_for;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -108,15 +107,8 @@ pub async fn execute_tool_call(call: &ToolCall, tools: &HashMap<String, Box<dyn 
     }
 }
 
-static KEY_VALUE_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#""(?<key>\w+)"\s*:\s*"(?<value>[^"]*)""#).unwrap());
-
-pub fn parse_arguments(args: &str) -> Result<BTreeMap<String, String>, regex::Error> {
-    let mut arg_by_name = BTreeMap::new();
-
-    for group in KEY_VALUE_RE.captures_iter(args) {
-        arg_by_name.insert(group["key"].to_string(), group["value"].to_string());
-    }
+pub fn parse_arguments(args: &str) -> Result<BTreeMap<String, String>, serde_json::Error> {
+    let arg_by_name = serde_json::from_str(args)?;
 
     Ok(arg_by_name)
 }
@@ -139,6 +131,16 @@ mod tests {
             ("file_path".to_string(), "src/tools.rs".to_string()),
             ("content".to_string(), "content".to_string()),
         ]);
+        assert_eq!(expected, arg_by_name)
+    }
+
+    #[test]
+    fn should_parse_json_quotes() {
+        let args = r#"{"command": "find . -name \"*.rs\""}"#;
+        let arg_by_name = parse_arguments(args).expect("to parse successfully");
+
+        let expected =
+            BTreeMap::from([("command".to_string(), r#"find . -name "*.rs""#.to_string())]);
         assert_eq!(expected, arg_by_name)
     }
 

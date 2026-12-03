@@ -500,7 +500,7 @@ mod tests {
         let tool_calls = vec![make_tool_call(
             expected_tool_call_id,
             expected_tool_name,
-            r#"{"file_path": "src/main.rs"}}"#,
+            r#"{"file_path": "src/main.rs"}"#,
         )];
         let responses = [
             Done {
@@ -566,7 +566,7 @@ mod tests {
         let tool_calls = vec![make_tool_call(
             expected_tool_call_id,
             expected_tool_name,
-            r#"{"file_path": "src/main.rs"}}"#,
+            r#"{"file_path": "src/main.rs"}"#,
         )];
         let responses = [
             Done {
@@ -646,7 +646,7 @@ mod tests {
         let tool_calls = vec![make_tool_call(
             expected_tool_call_id,
             expected_tool_name,
-            r#"{"file_path": "src/main.rs"}}"#,
+            r#"{"file_path": "src/main.rs"}"#,
         )];
         let responses = [
             Done {
