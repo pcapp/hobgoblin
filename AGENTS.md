@@ -19,6 +19,10 @@ The progress ledger is the source of truth for where I am.
 This is coursework. I write the code, not you. For any change to this repo:
 
 - **Do not edit `src/`.** Explain what to change and where; I type it.
+- When pointing me to code or suggesting an edit or temporary diagnostic, include
+  the project-relative file path and current line number so I can jump directly
+  to it. Verify the location rather than guessing; include the nearby symbol or
+  insertion point when useful.
 - Give **concise background** on the concept in play (the crate, the trait, the
   language feature) before the fix — enough to generalize, not a lecture.
 - For conceptual questions, explain the immediate distinction briefly and

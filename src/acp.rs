@@ -648,6 +648,7 @@ mod tests {
             &session_id,
             &tool_call_id,
             &ToolCallStatus::InProgress,
+            &Value::Array(vec![]),
         );
 
         let response = client.read_frame().await;
@@ -722,12 +723,24 @@ mod tests {
             &ToolKind::Read,
         );
 
+        let file_content = tokio::fs::read_to_string("src/main.rs")
+            .await
+            .expect("to read src/main.rs");
+        let content = serde_json::json!([{
+            "type": "content",
+            "content": {
+                "type": "text",
+                "text": file_content
+            }
+        }]);
+
         let tool_updated = client.read_frame().await;
         check_tool_call_update(
             &tool_updated,
             &session_id,
             &actual_tool_call_id,
             &ToolCallStatus::InProgress,
+            &serde_json::json!([]),
         );
 
         let tool_updated = client.read_frame().await;
@@ -736,6 +749,7 @@ mod tests {
             &session_id,
             &actual_tool_call_id,
             &ToolCallStatus::Completed,
+            &content,
         );
 
         let response = client.read_frame().await;
@@ -781,7 +795,7 @@ mod tests {
         session_id: &str,
         tool_call_id: &str,
         status: &ToolCallStatus,
-        // content: &[ReplyContent],
+        content: &Value,
     ) {
         assert_eq!(response["jsonrpc"], "2.0");
         assert_eq!(response["method"], "session/update");
@@ -795,6 +809,8 @@ mod tests {
             response["params"]["update"]["status"],
             serde_json::to_value(status).expect("to serialize")
         );
+
+        assert_eq!(&response["params"]["update"]["content"], content);
     }
 
     fn check_agent_message_chunk(response: Value, session_id: &str, message: &str) {

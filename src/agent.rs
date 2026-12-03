@@ -272,7 +272,9 @@ where
                     tool_call_id: tool_call.id.clone(),
                     status: ToolCallStatus::Completed,
                     content: vec![TextContent {
-                        text: result.to_string(),
+                        text: result["content"]
+                            .as_str()
+                            .map_or_else(|| result.to_string(), str::to_owned),
                     }],
                 };
                 let () = sink.emit(tool_request).await?;
@@ -754,14 +756,7 @@ mod tests {
         let file = fs::read_to_string(file_path)
             .await
             .expect("src/main.rs should exist");
-        let json = serde_json::json!({
-            "ok": true,
-            "content": file
-        });
-
-        TextContent {
-            text: json.to_string(),
-        }
+        TextContent { text: file }
     }
 
     fn check_tool_completed(
