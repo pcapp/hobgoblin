@@ -1613,6 +1613,33 @@ not cancellation or full ACP conformance.
 - No external ACP subprocess suite, fresh binary build, or recorded portfolio demo was performed during this review.
   Task 8 remains in progress. Task 6b acceptance remains deferred, not a prerequisite.
 
+## Session checkpoint — 2026-12-03 (Task 8 real Zed smoke test succeeds)
+
+### Progress and understanding
+
+- Corrected ACP tool-content wrapping and added literal builder tests. The learner reported fail-then-pass verification of the wrapper correction.
+- Added `prompt_using_tools_receives_lifecycle_notifications`, covering intermediate assistant text, requested/in-progress/completed tool notifications, final text, and prompt response ordering. Added ID consistency and content assertions during the session; literal kind/status expectations remain unfinished.
+- Replaced regex-based tool argument parsing with `serde_json::from_str` and added an escaped-quote regression test. The regex truncated commands at escaped quotes and did not decode JSON escapes.
+- Bash titles now include the command. Successful Read event text now contains plain file contents, while model history retains the structured tool result. The assistant made this last targeted Rust change at the learner's explicit request.
+- A stale ACP process explained why the parser fix initially appeared ineffective: process 95010 started at 11:02, before the binary rebuilt at 14:01. New chats reused the process. Fully restarting Zed loaded the rebuilt executable.
+- User screenshots then confirmed an intact quoted `printf` command returning `QUOTE_CHECK`, followed by a successful top-five Rust-file task using one intact recursive `find` command, without retries. This is manual functional smoke-test evidence, not exhaustive tool-status rendering verification.
+- Reinforced `AGENTS.md`: code pointers and suggested diagnostics must include verified current file paths and line numbers.
+
+### Validation and unverified work
+
+- `cargo test --locked` passed 77/77 earlier in the session, before the final display/content-assertion changes.
+- After the Read display change, `cargo test --locked` returned exit 101: 76 passed, with only the cancellation test failing because it expected null content instead of an empty array. The successful-tool lifecycle test passed. The learner was shown how to supply an empty JSON array; no subsequent full-suite result was independently verified.
+- `cargo build --locked` exited 0 after the display changes. Fresh Zed smoke tests succeeded after restarting Zed.
+- No fresh premerge run or recorded portfolio demo. Task 8 remains in progress; Task 6b remains deferred.
+- Remaining acceptance work: literal wire kind/status expectations, session-wide tool-call ID uniqueness, event-delivery failure coverage, and final validation. Provider-ID repetition was discussed as a possible boundary case, not an observed failure. No uniqueness design was chosen.
+
+### Exact resume point and session pacing
+
+- The learner stopped because repeated tiny assertions and corner-case work had become tedious rather than fun. Do not automatically resume with the provider-ID edge case or another acceptance checklist.
+- Start next session by acknowledging the working Zed milestone and asking which motivating feature/demo or larger coherent increment the learner wants next. Keep outstanding acceptance work recorded here without front-loading it into the conversation.
+- If returning to Task 8 acceptance, first establish the current test/premerge state; do not assume the earlier 77/77 result applies to the final edits.
+- Operational reminder: Zed launches `target/debug/hobgoblin --acp` directly. Rebuild with `cargo build --locked` and restart the ACP process; creating a new chat alone did not restart it in this session.
+
 ## Validation record
 
 Add one structured entry after validation:

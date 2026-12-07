@@ -769,6 +769,162 @@ mod tests {
             .expect("ACP transport should shutdown cleanly");
     }
 
+    #[tokio::test]
+    async fn duplicate_provider_tool_ids_generate_unique_acp_ids() {
+        let args = String::from(r#"{"file_path": "src/main.rs"}"#);
+        let provider_tool_call_id = "provider_tool_call_id".to_string();
+        let name = "Read".to_string();
+        let first_read_call = make_tool_call(&provider_tool_call_id, &name, &args);
+        let first_tool_use_response = "Reading src/main.rs";
+        let first_turn_finish_response = "src/main.rs contains...";
+
+        let args = String::from(r#"{"file_path": "src/acp.rs"}"#);
+        let second_read_call = make_tool_call(&provider_tool_call_id, &name, &args);
+        let second_tool_use_response = "Reading src/acp.rs";
+        let second_turn_finish_response = "src/acp.rs contains...";
+
+        let responses = [
+            Done {
+                response: assistant_reply_with_tool_calls(
+                    first_tool_use_response,
+                    vec![first_read_call],
+                ),
+            },
+            Done {
+                response: assistant_reply(first_turn_finish_response),
+            },
+            Done {
+                response: assistant_reply_with_tool_calls(
+                    second_tool_use_response,
+                    vec![second_read_call],
+                ),
+            },
+            Done {
+                response: assistant_reply(second_turn_finish_response),
+            },
+        ];
+        let model = Arc::new(ScriptedModel::new(VecDeque::from(responses)));
+
+        let mut client = TestClient::new();
+
+        let agent_end = client.agent_end.take().unwrap();
+        let (agent_read, agent_write) = tokio::io::split(agent_end);
+
+        let agent_input = tokio::io::BufReader::new(agent_read);
+        let agent_output = BufWriter::new(agent_write);
+
+        let model_clone = model.clone();
+        let agent_task = tokio::spawn(async move {
+            run_acp_with_model(agent_input, agent_output, model_clone).await
+        });
+
+        client.initialize().await;
+        let session_id = client.create_new_session().await;
+
+        let first_prompt_request_id = client
+            .prompt(&session_id, "What does src/main.rs file do?")
+            .await;
+
+        let first_tool_call_id = check_read_tool_sequence(
+            "src/main.rs",
+            &first_turn_finish_response,
+            &mut client,
+            &session_id,
+            first_prompt_request_id,
+        )
+        .await;
+
+        let second_prompt_request_id = client.prompt(&session_id, "What does src/acp.rs do?").await;
+
+        let second_tool_call_id = check_read_tool_sequence(
+            "src/acp.rs",
+            &second_turn_finish_response,
+            &mut client,
+            &session_id,
+            second_prompt_request_id,
+        )
+        .await;
+
+        assert_ne!(first_tool_call_id, second_tool_call_id);
+
+        client.shutdown().await;
+
+        agent_task
+            .await
+            .expect("agent task should join")
+            .expect("ACP transport should shutdown cleanly");
+    }
+
+    async fn check_read_tool_sequence(
+        path: &str,
+        turn_finish_response: &str,
+        client: &mut TestClient,
+        session_id: &String,
+        prompt_request_id: u64,
+    ) -> String {
+        let file_content = fs::read_to_string(path)
+            .await
+            .expect("to read from the file");
+
+        let assistant_tool_response = client.read_frame().await;
+        check_agent_message_chunk(
+            assistant_tool_response,
+            &session_id,
+            format!("Reading {path}").as_str(),
+        );
+
+        let tool_started = client.read_frame().await;
+        let actual_tool_call_id: String =
+            serde_json::from_value(tool_started["params"]["update"]["toolCallId"].clone())
+                .expect("a valid tool call ID");
+
+        check_tool_request(
+            &tool_started,
+            &session_id,
+            &actual_tool_call_id,
+            format!("Read {path}").as_str(),
+            "Read",
+            &ToolKind::Read,
+        );
+
+        let content = serde_json::json!([{
+            "type": "content",
+            "content": {
+                "type": "text",
+                "text": file_content
+            }
+        }]);
+
+        let tool_updated = client.read_frame().await;
+        check_tool_call_update(
+            &tool_updated,
+            &session_id,
+            &actual_tool_call_id,
+            &ToolCallStatus::InProgress,
+            &serde_json::json!([]),
+        );
+
+        let tool_updated = client.read_frame().await;
+        check_tool_call_update(
+            &tool_updated,
+            &session_id,
+            &actual_tool_call_id,
+            &ToolCallStatus::Completed,
+            &content,
+        );
+
+        let response = client.read_frame().await;
+        check_agent_message_chunk(response, &session_id, &turn_finish_response);
+
+        let response = read_frame(&mut client.client_reader).await;
+
+        assert_eq!(response["id"], prompt_request_id);
+        assert_eq!(response["result"]["stopReason"], "end_turn");
+        assert!(response["error"].is_null());
+
+        actual_tool_call_id
+    }
+
     fn check_tool_request(
         response: &Value,
         session_id: &str,
