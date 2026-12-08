@@ -19,6 +19,7 @@ pub struct Session {
     cwd: PathBuf,
     pub conversation: Conversation,
     pub skills_by_name: BTreeMap<String, Skill>,
+    next_tool_call_id: u32,
 }
 
 impl Session {
@@ -47,6 +48,7 @@ impl Session {
             cwd,
             conversation,
             skills_by_name,
+            next_tool_call_id: 1,
         })
     }
 
@@ -55,7 +57,14 @@ impl Session {
             cwd,
             conversation: Conversation::default(),
             skills_by_name: BTreeMap::new(),
+            next_tool_call_id: 1,
         }
+    }
+
+    pub fn get_next_tool_id(&mut self) -> String {
+        let id = self.next_tool_call_id;
+        self.next_tool_call_id += 1;
+        id.to_string()
     }
 
     #[allow(

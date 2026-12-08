@@ -1640,6 +1640,33 @@ not cancellation or full ACP conformance.
 - If returning to Task 8 acceptance, first establish the current test/premerge state; do not assume the earlier 77/77 result applies to the final edits.
 - Operational reminder: Zed launches `target/debug/hobgoblin --acp` directly. Rebuild with `cargo build --locked` and restart the ACP process; creating a new chat alone did not restart it in this session.
 
+## Session checkpoint — 2026-12-07 (Task 8 session-owned tool IDs)
+
+### Progress and understanding
+
+- Session-wide tool-call ID uniqueness is implemented and its repeated-provider-ID regression passes. Two turns in one session reuse a provider ID but produce distinct ACP IDs; the extracted sequence helper checks each call's lifecycle consistency and content.
+- `Session` owns a private counter initialized to 1; `get_next_tool_id(&mut self)` allocates and advances it. Core events reuse the allocated string, while model history retains the provider's original ID.
+- The learner explicitly accepts the remote `u32` overflow limitation for this project. Do not reopen overflow hardening as a blocker.
+- All 78 tests pass after encapsulating the counter, including cancellation and terminal behavior.
+
+### Exact resume point and unverified work
+
+- Premerge passes Rust formatting and Python Ruff checks, then stops on eight needless-borrow diagnostics in the extracted test/helper: `src/acp.rs:830`, `841`, `872`, `883`, `901`, `910`, and two at `917`. Next increment: remove those redundant borrows and rerun premerge.
+- Literal builder tests already cover `read`, `pending`, `in_progress`, and wrapped text content. Lifecycle helpers still derive kind/status expectations from implementation serialization; literal completed/failed and other-kind expectations remain outstanding.
+- Event-delivery failure coverage remains outstanding. Portfolio demo recording and fresh final build/Zed validation remain unrecorded. Task 8 is still in progress; Task 6b remains deferred.
+- The untracked `prompt_cancellation_stops_tools.pid` was left untouched.
+
+```text
+Date: 2026-12-07
+Task: 8 — Session-owned tool IDs
+Tree state: uncommitted changes in src/acp.rs, src/agent.rs, src/session.rs
+Commands: ./premerge.sh; UV_CACHE_DIR=/tmp/hobgoblin-uv-cache ./premerge.sh; cargo test --locked --quiet
+Exit statuses: 2 (sandbox blocked default uv cache); 101 (eight Clippy needless-borrow diagnostics); 0
+Tests run: 78 (standalone; premerge stopped before tests)
+Tests passed: 78
+Checker report path: none
+```
+
 ## Validation record
 
 Add one structured entry after validation:

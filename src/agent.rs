@@ -236,10 +236,11 @@ where
         for tool_call in tool_calls {
             // Temporary unwrap
             let tool = tools.get(&tool_call.function.name).unwrap();
+            let tool_call_id = session.get_next_tool_id();
 
             let args_by_name = parse_arguments(&tool_call.function.arguments)?;
             let tool_request = ToolRequested {
-                tool_call_id: tool_call.id.clone(),
+                tool_call_id: tool_call_id.to_string(),
                 title: tool.build_title(&args_by_name),
                 name: tool.name().to_string(),
                 kind: tool.kind(),
@@ -248,7 +249,7 @@ where
             let () = sink.emit(tool_request).await?;
 
             let update_event = ToolUpdate {
-                tool_call_id: tool_call.id.clone(),
+                tool_call_id: tool_call_id.to_string(),
                 status: ToolCallStatus::InProgress,
                 content: vec![],
             };
@@ -260,7 +261,7 @@ where
             if let Some(error) = result["error"].as_str() {
                 eprintln!("Tool call error: {}", error);
                 let tool_request = ToolUpdate {
-                    tool_call_id: tool_call.id.clone(),
+                    tool_call_id: tool_call_id.to_string(),
                     status: ToolCallStatus::Failed,
                     content: vec![TextContent {
                         text: error.to_string(),
@@ -269,7 +270,7 @@ where
                 let () = sink.emit(tool_request).await?;
             } else {
                 let tool_request = ToolUpdate {
-                    tool_call_id: tool_call.id.clone(),
+                    tool_call_id: tool_call_id.to_string(),
                     status: ToolCallStatus::Completed,
                     content: vec![TextContent {
                         text: result["content"]
@@ -497,7 +498,7 @@ mod tests {
 
     #[tokio::test]
     async fn tool_requests_with_text_show_agent_text() {
-        let expected_tool_call_id = "tool_request";
+        let expected_tool_call_id = "1";
         let expected_tool_name = "Read";
         let tool_calls = vec![make_tool_call(
             expected_tool_call_id,
@@ -562,7 +563,7 @@ mod tests {
 
     #[tokio::test]
     async fn tool_emits_lifecycle_events_for_successful_usage() {
-        let expected_tool_call_id = "tool_request";
+        let expected_tool_call_id = "1";
         let expected_tool_name = "Read";
 
         let tool_calls = vec![make_tool_call(
@@ -629,7 +630,7 @@ mod tests {
 
     #[tokio::test]
     async fn tool_emits_failed_event_on_tool_failure() {
-        let expected_tool_call_id = "tool_request";
+        let expected_tool_call_id = "1";
         let expected_tool_name = "Read";
 
         let failing_read_tool: Box<dyn Tool> = Box::new(FailTool {

@@ -670,7 +670,7 @@ mod tests {
     #[tokio::test]
     async fn prompt_using_tools_receives_lifecycle_notifications() {
         let args = String::from(r#"{"file_path": "src/main.rs"}"#);
-        let tool_call_id = "read_call_id".to_string();
+        let tool_call_id = "1".to_string();
         let name = "Read".to_string();
         let read_call = make_tool_call(&tool_call_id, &name, &args);
         let tool_use_response = "Reading src/main.rs";
@@ -827,7 +827,7 @@ mod tests {
 
         let first_tool_call_id = check_read_tool_sequence(
             "src/main.rs",
-            &first_turn_finish_response,
+            first_turn_finish_response,
             &mut client,
             &session_id,
             first_prompt_request_id,
@@ -838,7 +838,7 @@ mod tests {
 
         let second_tool_call_id = check_read_tool_sequence(
             "src/acp.rs",
-            &second_turn_finish_response,
+            second_turn_finish_response,
             &mut client,
             &session_id,
             second_prompt_request_id,
@@ -859,7 +859,7 @@ mod tests {
         path: &str,
         turn_finish_response: &str,
         client: &mut TestClient,
-        session_id: &String,
+        session_id: &str,
         prompt_request_id: u64,
     ) -> String {
         let file_content = fs::read_to_string(path)
@@ -869,7 +869,7 @@ mod tests {
         let assistant_tool_response = client.read_frame().await;
         check_agent_message_chunk(
             assistant_tool_response,
-            &session_id,
+            session_id,
             format!("Reading {path}").as_str(),
         );
 
@@ -880,7 +880,7 @@ mod tests {
 
         check_tool_request(
             &tool_started,
-            &session_id,
+            session_id,
             &actual_tool_call_id,
             format!("Read {path}").as_str(),
             "Read",
@@ -898,7 +898,7 @@ mod tests {
         let tool_updated = client.read_frame().await;
         check_tool_call_update(
             &tool_updated,
-            &session_id,
+            session_id,
             &actual_tool_call_id,
             &ToolCallStatus::InProgress,
             &serde_json::json!([]),
@@ -907,14 +907,14 @@ mod tests {
         let tool_updated = client.read_frame().await;
         check_tool_call_update(
             &tool_updated,
-            &session_id,
+            session_id,
             &actual_tool_call_id,
             &ToolCallStatus::Completed,
             &content,
         );
 
         let response = client.read_frame().await;
-        check_agent_message_chunk(response, &session_id, &turn_finish_response);
+        check_agent_message_chunk(response, session_id, turn_finish_response);
 
         let response = read_frame(&mut client.client_reader).await;
 
